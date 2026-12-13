@@ -385,6 +385,9 @@
   let grid, current, next, score = 0, level = 1, lines = 0, dropInterval, dropTimer, gameOver, paused = false, lastTime = null, started;
   // 消える演出の状態: null / {phase:'burst'|'fall'|'thud', t, rows, parts, moved}
   let fx = null;
+  // れんさ回数（1回のブロックでつづけて消えた回数）と、画面に出す得点の表示
+  let chain = 0, popups = [];
+  const POPUP_MS = 1100;
   const BURST_MS = 380, STEP_MS = 80, THUD_MS = 240;
 
   function newGrid() {
@@ -443,6 +446,7 @@
         }
       }
     }
+    chain++;
     current = null;
     fx = { phase: 'burst', t: 0, rows, parts, moved: null };
     sfxLine(rows.length);
@@ -486,7 +490,10 @@
     const cleared = rows.length;
     for (const y of rows) grid[y] = Array(COLS).fill(null);
     if (cleared > 0) {
-      score += TetrisLogic.scoreForClear(cleared, level);
+      // れんさボーナス: 2れんさ目は2倍、3れんさ目は3倍…
+      const gain = TetrisLogic.scoreForClear(cleared, level) * Math.max(1, chain);
+      score += gain;
+      popups.push({ t: 0, gain, chain, y: rows.reduce((a, b) => a + b, 0) / cleared + 0.5 });
       lines += cleared;
       clearedBlocks += cleared * COLS;
       level = TetrisLogic.levelForLines(lines);
@@ -504,6 +511,7 @@
   function spawnPiece() {
     current = next || makePiece(randomType());
     next = makePiece(randomType());
+    chain = 0;
     dropTimer = 0;
     drawNext();
     if (collides(current, 0, 0)) {
@@ -640,7 +648,7 @@
     clearedBlocks = 0;
     timeLeftMs = TIME_LIMIT_MS;
     dropInterval = 800;
-    gameOver = false; paused = false; fx = null;
+    gameOver = false; paused = false; fx = null; chain = 0; popups = [];
     lastTime = null;
     updatePauseDisplay();
     next = null;
@@ -711,6 +719,31 @@
       }
     }
     ctx.restore();
+    drawPopups();
+  }
+
+  function drawPopups() {
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    for (const p of popups) {
+      const q = p.t / POPUP_MS;
+      const x = COLS * CELL / 2;
+      const y = Math.max(CELL * 1.5, p.y * CELL - q * CELL * 1.5);
+      ctx.globalAlpha = q < 0.6 ? 1 : 1 - (q - 0.6) / 0.4;
+      ctx.lineWidth = Math.max(3, CELL / 5);
+      ctx.strokeStyle = '#1e1b4b';
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold ' + Math.round(CELL * 1.1) + 'px sans-serif';
+      ctx.strokeText('+' + p.gain, x, y);
+      ctx.fillText('+' + p.gain, x, y);
+      if (p.chain >= 2) {
+        ctx.font = 'bold ' + Math.round(CELL * 0.8) + 'px sans-serif';
+        ctx.fillStyle = '#f472b6';
+        ctx.strokeText(p.chain + 'れんさ！', x, y - CELL * 1.1);
+        ctx.fillText(p.chain + 'れんさ！', x, y - CELL * 1.1);
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawBurst() {
@@ -784,11 +817,14 @@
         }
         updateGoalDisplay();
       }
+      for (const p of popups) p.t += delta;
+      popups = popups.filter(p => p.t < POPUP_MS);
       if (fx) {
         updateFx(delta);
         draw();
       } else {
         dropTimer += delta;
+        if (popups.length) draw(); // 得点の表示を動かす
       }
       if (!fx && dropTimer > dropInterval) {
         dropTimer = 0;
