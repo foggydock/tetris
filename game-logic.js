@@ -83,6 +83,24 @@
     return moved;
   }
 
+  // 浮いているブロックを「1段だけ」下へ動かす（落ちる様子をアニメーションで見せるため）。
+  // 動いたマスが true の盤面を返す。何も動かなければ null。
+  function settleStep(grid, cols, rows) {
+    const moved = Array.from({ length: rows }, () => Array(cols).fill(false));
+    let any = false;
+    for (let y = rows - 2; y >= 0; y--) {
+      for (let x = 0; x < cols; x++) {
+        if (grid[y][x] && !grid[y + 1][x]) {
+          grid[y + 1][x] = grid[y][x];
+          grid[y][x] = null;
+          moved[y + 1][x] = true;
+          any = true;
+        }
+      }
+    }
+    return any ? moved : null;
+  }
+
   function clearLines(grid, cols, rows) {
     let cleared = 0;
     for (let y = rows - 1; y >= 0; y--) {
@@ -120,6 +138,7 @@
     tryRotate,
     clearLines,
     settle,
+    settleStep,
     scoreForClear,
     levelForLines,
     dropIntervalForLevel

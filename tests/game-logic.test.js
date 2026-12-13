@@ -107,3 +107,12 @@ test('settle: 浮いたブロックが下に落ちて積み重なる', () => {
   assert.deepEqual(grid, [[null, null], [null, null], ['T', 'O']]);
   assert.equal(logic.settle(grid, 2, 3), false);
 });
+
+test('settleStep: 浮いたブロックを1段ずつ落とし、落ち切ったら null', () => {
+  const grid = [['T'], [null], [null]];
+  assert.equal(logic.settleStep(grid, 1, 3)[1][0], true);
+  assert.deepEqual(grid, [[null], ['T'], [null]]);
+  assert.ok(logic.settleStep(grid, 1, 3));
+  assert.equal(logic.settleStep(grid, 1, 3), null);
+  assert.deepEqual(grid, [[null], [null], ['T']]);
+});

@@ -355,6 +355,7 @@
   }
   function sfxMove() { beep(220, 0.05, 'square', 0.04); }
   function sfxRotate() { beep(440, 0.06, 'square', 0.05); }
+  function sfxThud() { beep(70, 0.18, 'sine', 0.14); }
   function sfxDrop() { beep(150, 0.08, 'square', 0.06); }
   function sfxLine(count) {
     const freqs = [523, 659, 784, 1047];
@@ -382,6 +383,9 @@
   const TYPES = TetrisLogic.TYPES;
 
   let grid, current, next, score = 0, level = 1, lines = 0, dropInterval, dropTimer, gameOver, paused = false, lastTime = null, started;
+  // 消える演出の状態: null / {phase:'burst'|'fall'|'thud', t, rows, parts, moved}
+  let fx = null;
+  const BURST_MS = 380, STEP_MS = 80, THUD_MS = 240;
 
   function newGrid() {
     return Array.from({length: ROWS}, () => Array(COLS).fill(null));
@@ -412,19 +416,75 @@
       const gy = current.y + c.y;
       if (gy >= 0) grid[gy][gx] = current.type;
     }
-    clearLines();
-    if (!gameOver) spawnPiece();
+    if (fullRows().length > 0) {
+      startBurst();
+    } else {
+      spawnPiece();
+    }
   }
 
-  function clearLines() {
-    // 消したあと、残ったブロックを下に落として積み直す。落ちた結果また揃ったら続けて消す。
-    let cleared = 0;
-    for (;;) {
-      const n = TetrisLogic.clearLines(grid, COLS, ROWS);
-      if (n === 0) break;
-      cleared += n;
-      TetrisLogic.settle(grid, COLS, ROWS);
+  function fullRows() {
+    const rows = [];
+    for (let y = 0; y < ROWS; y++) {
+      if (grid[y].every(cell => cell)) rows.push(y);
     }
+    return rows;
+  }
+
+  // 1) 揃った行がパッと光って爆発する
+  function startBurst() {
+    const rows = fullRows();
+    const parts = [];
+    for (const y of rows) {
+      for (let x = 0; x < COLS; x++) {
+        for (let i = 0; i < 3; i++) {
+          parts.push({ x: x + 0.5, y: y + 0.5, color: COLORS[grid[y][x]],
+            vx: (Math.random() - 0.5) * 9, vy: -2 - Math.random() * 5 });
+        }
+      }
+    }
+    current = null;
+    fx = { phase: 'burst', t: 0, rows, parts, moved: null };
+    sfxLine(rows.length);
+  }
+
+  // 2) 爆発のあと、残ったブロックが1段ずつ下に落ちる → 3) ドスンと揺れる
+  function updateFx(delta) {
+    fx.t += delta;
+    if (fx.phase === 'burst') {
+      if (fx.t < BURST_MS) return;
+      clearLines(); // 揃った行を消して得点を入れる
+      if (gameOver) { fx = null; return; }
+      fx = { phase: 'fall', t: 0, rows: [], parts: [], moved: null };
+      fallStep(true);
+    } else if (fx.phase === 'fall') {
+      if (fx.t >= STEP_MS) { fx.t = 0; fallStep(false); }
+    } else if (fx.t >= THUD_MS) {
+      afterSettle();
+    }
+  }
+
+  function fallStep(first) {
+    fx.moved = TetrisLogic.settleStep(grid, COLS, ROWS);
+    if (fx.moved) return;
+    if (first) { afterSettle(); return; } // 落ちるブロックが無かった
+    fx.phase = 'thud';
+    fx.t = 0;
+    sfxThud();
+  }
+
+  // 落ち切ったあと、また揃っていれば続けて消す。なければ次のブロックへ。
+  function afterSettle() {
+    fx = null;
+    if (fullRows().length > 0) startBurst();
+    else spawnPiece();
+  }
+
+  // 揃った行を消して、得点・ライン数を更新する（ブロックが落ちる動きは updateFx 側）。
+  function clearLines() {
+    const rows = fullRows();
+    const cleared = rows.length;
+    for (const y of rows) grid[y] = Array(COLS).fill(null);
     if (cleared > 0) {
       score += TetrisLogic.scoreForClear(cleared, level);
       lines += cleared;
@@ -432,13 +492,13 @@
       level = TetrisLogic.levelForLines(lines);
       dropInterval = TetrisLogic.dropIntervalForLevel(level);
       updateHUD();
-      sfxLine(cleared);
       if (mode === 'lines' && lines >= LINE_TARGET) {
         finishGame('clear');
       } else if (mode === 'blocks' && clearedBlocks >= BLOCK_TARGET) {
         finishGame('clear');
       }
     }
+    return cleared;
   }
 
   function spawnPiece() {
@@ -470,7 +530,7 @@
   });
 
   function canAct() {
-    return started && !gameOver && !isPaused();
+    return started && !gameOver && !isPaused() && !fx;
   }
 
   function move(dx) {
@@ -580,7 +640,7 @@
     clearedBlocks = 0;
     timeLeftMs = TIME_LIMIT_MS;
     dropInterval = 800;
-    gameOver = false; paused = false;
+    gameOver = false; paused = false; fx = null;
     lastTime = null;
     updatePauseDisplay();
     next = null;
@@ -604,6 +664,10 @@
     // grid background（全面を塗りつぶすので clearRect は不要）
     ctx.fillStyle = '#0b1020';
     ctx.fillRect(0, 0, boardCanvas.width, boardCanvas.height);
+    ctx.save();
+    if (fx && fx.phase === 'thud') { // ドスンと揺れる
+      ctx.translate(0, Math.sin(fx.t * 0.06) * (1 - fx.t / THUD_MS) * CELL * 0.35);
+    }
     ctx.strokeStyle = 'rgba(255,255,255,0.05)';
     for (let x = 0; x <= COLS; x++) {
       ctx.beginPath();
@@ -620,9 +684,16 @@
     // settled blocks
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
-        if (grid[y][x]) drawCell(ctx, x, y, CELL, COLORS[grid[y][x]]);
+        if (!grid[y][x]) continue;
+        if (fx && fx.phase === 'burst' && fx.rows.includes(y)) continue; // 光る演出で描く
+        let dy = 0;
+        if (fx && fx.phase === 'fall' && fx.moved && fx.moved[y][x]) {
+          dy = -(1 - Math.min(1, fx.t / STEP_MS)); // 1段ぶん上から滑らかに落ちる
+        }
+        drawCell(ctx, x, y + dy, CELL, COLORS[grid[y][x]]);
       }
     }
+    if (fx && fx.phase === 'burst') drawBurst();
     // ghost piece
     if (current) {
       let ghostY = current.y;
@@ -639,6 +710,29 @@
         if (gy >= 0) drawCell(ctx, gx, gy, CELL, COLORS[current.type]);
       }
     }
+    ctx.restore();
+  }
+
+  function drawBurst() {
+    const q = Math.min(1, fx.t / BURST_MS);
+    for (const y of fx.rows) {
+      for (let x = 0; x < COLS; x++) {
+        const grow = q * 0.6;
+        ctx.globalAlpha = 1 - q;
+        ctx.fillStyle = q < 0.25 ? '#ffffff' : COLORS[grid[y][x]];
+        ctx.fillRect((x - grow / 2) * CELL, (y - grow / 2) * CELL, CELL * (1 + grow), CELL * (1 + grow));
+      }
+    }
+    const sec = fx.t / 1000;
+    for (const p of fx.parts) {
+      const px = p.x + p.vx * sec * 1.5;
+      const py = p.y + p.vy * sec * 1.5 + 14 * sec * sec;
+      ctx.globalAlpha = 1 - q;
+      ctx.fillStyle = p.color;
+      const sz = CELL * 0.28 * (1 - q * 0.5);
+      ctx.fillRect(px * CELL - sz / 2, py * CELL - sz / 2, sz, sz);
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawNext() {
@@ -678,7 +772,7 @@
   function loop(time) {
     const delta = lastTime === null ? 0 : Math.max(0, time - lastTime);
     lastTime = time;
-    if (canAct()) {
+    if (started && !gameOver && !isPaused()) {
       if (mode === 'time') {
         timeLeftMs -= delta;
         if (timeLeftMs <= 0) {
@@ -690,8 +784,13 @@
         }
         updateGoalDisplay();
       }
-      dropTimer += delta;
-      if (dropTimer > dropInterval) {
+      if (fx) {
+        updateFx(delta);
+        draw();
+      } else {
+        dropTimer += delta;
+      }
+      if (!fx && dropTimer > dropInterval) {
         dropTimer = 0;
         if (!collides(current, 0, 1)) {
           current.y += 1;
