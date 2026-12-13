@@ -417,7 +417,14 @@
   }
 
   function clearLines() {
-    const cleared = TetrisLogic.clearLines(grid, COLS, ROWS);
+    // 消したあと、残ったブロックを下に落として積み直す。落ちた結果また揃ったら続けて消す。
+    let cleared = 0;
+    for (;;) {
+      const n = TetrisLogic.clearLines(grid, COLS, ROWS);
+      if (n === 0) break;
+      cleared += n;
+      TetrisLogic.settle(grid, COLS, ROWS);
+    }
     if (cleared > 0) {
       score += TetrisLogic.scoreForClear(cleared, level);
       lines += cleared;

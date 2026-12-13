@@ -67,6 +67,22 @@
   }
 
   // 埋まっている行を消し、消えた行数を返す。grid は破壊的に更新する。
+  // 各列ごとに、浮いているブロックを下へ落として積み直す（空きの上にあるブロックが落ちる）。
+  // 1つでも動いたら true。
+  function settle(grid, cols, rows) {
+    let moved = false;
+    for (let x = 0; x < cols; x++) {
+      let write = rows - 1;
+      for (let y = rows - 1; y >= 0; y--) {
+        if (grid[y][x]) {
+          if (y !== write) { grid[write][x] = grid[y][x]; grid[y][x] = null; moved = true; }
+          write--;
+        }
+      }
+    }
+    return moved;
+  }
+
   function clearLines(grid, cols, rows) {
     let cleared = 0;
     for (let y = rows - 1; y >= 0; y--) {
@@ -103,6 +119,7 @@
     collides,
     tryRotate,
     clearLines,
+    settle,
     scoreForClear,
     levelForLines,
     dropIntervalForLevel

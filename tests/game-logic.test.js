@@ -96,3 +96,14 @@ test('levelForLines / dropIntervalForLevel: レベルが上がるほど速く落
   assert.ok(logic.dropIntervalForLevel(2) < logic.dropIntervalForLevel(1));
   assert.equal(logic.dropIntervalForLevel(100), 120, '下限の120msを下回ってはいけない');
 });
+
+test('settle: 浮いたブロックが下に落ちて積み重なる', () => {
+  const grid = [
+    ['T', null],
+    [null, 'O'],
+    [null, null],
+  ];
+  assert.equal(logic.settle(grid, 2, 3), true);
+  assert.deepEqual(grid, [[null, null], [null, null], ['T', 'O']]);
+  assert.equal(logic.settle(grid, 2, 3), false);
+});
