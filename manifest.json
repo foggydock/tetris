@@ -2,7 +2,7 @@
   "name": "そうしのテトリス",
   "short_name": "テトリス",
   "lang": "ja",
-  "description": "10x20のばんで あそぶ テトリス。",
+  "description": "15x30のばんで あそぶ テトリス。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -84,8 +84,8 @@ test('時間切れと再開が正しく動作する', () => {
 });
 for (const mode of ['lines','blocks']) test(`${mode}の目標達成でクリアする`, () => {
   const a = app(); a.start(mode);
-  const grid = Array.from({length:20}, () => Array(10).fill(null));
-  grid[19].fill('I'); a.setup({grid,lines:9,blocks:190}); a.clearLines();
+  const grid = Array.from({length:30}, () => Array(15).fill(null));
+  grid[29].fill("I"); a.setup({grid,lines:9,blocks:190}); a.clearLines();
   assert.equal(a.state().gameOver, true);
   assert.match(a.element('overlayTitle').textContent, /クリア/);
 });
