@@ -116,3 +116,11 @@ test('settleStep: 浮いたブロックを1段ずつ落とし、落ち切った�
   assert.equal(logic.settleStep(grid, 1, 3), null);
   assert.deepEqual(grid, [[null], [null], ['T']]);
 });
+
+test('卍ブロック: 13マスで、4回まわすと元の形にもどり、回しても卍のまま', () => {
+  const base = logic.shapeCells(logic.SPECIAL);
+  assert.equal(base.length, 13);
+  const once = (c) => { const r = c.map(({x,y}) => ({x:-y,y:x})); const mx=Math.min(...r.map(a=>a.x)), my=Math.min(...r.map(a=>a.y)); return r.map(a=>({x:a.x-mx,y:a.y-my})); };
+  assert.deepEqual(sortedCellStrings(once(base)), sortedCellStrings(base), '90度回しても同じ形（卍は回しても卍）');
+  assert.ok(!logic.TYPES.includes(logic.SPECIAL), 'ふつうの出方には混ぜない');
+});

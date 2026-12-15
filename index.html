@@ -398,16 +398,16 @@
     return Array.from({length: ROWS}, () => Array(COLS).fill(null));
   }
 
-  // ひかる十字ブロック: 盤面にまだ無いときだけ、数個に1回くらいの割合で出る
+  // ひかる卍ブロック: 盤面にまだ無いときだけ、10個に1回くらいの割合で出る
   const SPECIAL = TetrisLogic.SPECIAL;
-  const SPECIAL_BONUS = 1000;
+  const SPECIAL_BONUS = 3000;
   let sinceSpecial = 0;
   function gridHasSpecial() {
     return grid.some(row => row.includes(SPECIAL));
   }
   function randomType() {
     sinceSpecial++;
-    if (sinceSpecial >= 6 && Math.random() < 0.3 && !gridHasSpecial()
+    if (sinceSpecial >= 8 && Math.random() < 0.25 && !gridHasSpecial()
         && !(current && current.type === SPECIAL) && !(next && next.type === SPECIAL)) {
       sinceSpecial = 0;
       return SPECIAL;
@@ -693,7 +693,7 @@
     c.fillRect(px+1, py+size-5, size-2, 4);
   }
 
-  // ひかる十字ブロックは、ゆっくり明るさが変わりながら光る
+  // ひかる卍ブロックは、ゆっくり明るさが変わりながら光る
   function drawGlowCell(c, x, y, size) {
     const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 180);
     const px = x * size, py = y * size;
@@ -817,10 +817,10 @@
     nctx.fillStyle = '#0b1020';
     nctx.fillRect(0,0,nextCanvas.width,nextCanvas.height);
     if (!next) return;
-    const size = 18;
     const cells = next.cells;
     const maxX = Math.max(...cells.map(c=>c.x));
     const maxY = Math.max(...cells.map(c=>c.y));
+    const size = Math.min(18, Math.floor(Math.min(nextCanvas.width, nextCanvas.height) / (Math.max(maxX, maxY) + 1.5)));
     const offX = (nextCanvas.width - (maxX+1)*size) / 2;
     const offY = (nextCanvas.height - (maxY+1)*size) / 2;
     for (const c of cells) {
