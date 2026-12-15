@@ -355,6 +355,9 @@
   }
   function sfxMove() { beep(220, 0.05, 'square', 0.04); }
   function sfxRotate() { beep(440, 0.06, 'square', 0.05); }
+  function sfxBonus() {
+    [784, 988, 1175, 1568].forEach((f, i) => setTimeout(() => beep(f, 0.2, 'triangle', 0.09), i * 90));
+  }
   function sfxThud() { beep(70, 0.18, 'sine', 0.14); }
   function sfxDrop() { beep(150, 0.08, 'square', 0.06); }
   function sfxLine(count) {
@@ -376,7 +379,8 @@
     S: '#4ade80',
     Z: '#f87171',
     J: '#60a5fa',
-    L: '#fb923c'
+    L: '#fb923c',
+    X: '#fde047'
   };
 
   // ミノの形・回転・当たり判定・スコア計算は game-logic.js（DOM非依存、ユニットテスト対象）に集約
@@ -394,7 +398,20 @@
     return Array.from({length: ROWS}, () => Array(COLS).fill(null));
   }
 
+  // ひかる十字ブロック: 盤面にまだ無いときだけ、数個に1回くらいの割合で出る
+  const SPECIAL = TetrisLogic.SPECIAL;
+  const SPECIAL_BONUS = 1000;
+  let sinceSpecial = 0;
+  function gridHasSpecial() {
+    return grid.some(row => row.includes(SPECIAL));
+  }
   function randomType() {
+    sinceSpecial++;
+    if (sinceSpecial >= 6 && Math.random() < 0.3 && !gridHasSpecial()
+        && !(current && current.type === SPECIAL) && !(next && next.type === SPECIAL)) {
+      sinceSpecial = 0;
+      return SPECIAL;
+    }
     return TYPES[Math.floor(Math.random() * TYPES.length)];
   }
 
@@ -488,12 +505,20 @@
   function clearLines() {
     const rows = fullRows();
     const cleared = rows.length;
+    const hadSpecial = gridHasSpecial();
     for (const y of rows) grid[y] = Array(COLS).fill(null);
     if (cleared > 0) {
       // れんさボーナス: 2れんさ目は2倍、3れんさ目は3倍…
       const gain = TetrisLogic.scoreForClear(cleared, level) * Math.max(1, chain);
       score += gain;
       popups.push({ t: 0, gain, chain, y: rows.reduce((a, b) => a + b, 0) / cleared + 0.5 });
+      // ひかるブロックが全部なくなったら、ごほうび
+      if (hadSpecial && !gridHasSpecial()) {
+        const bonus = SPECIAL_BONUS * level;
+        score += bonus;
+        popups.push({ t: 0, gain: bonus, chain: 0, label: '✨ピカピカボーナス！', y: 6 });
+        sfxBonus();
+      }
       lines += cleared;
       clearedBlocks += cleared * COLS;
       level = TetrisLogic.levelForLines(lines);
@@ -648,7 +673,7 @@
     clearedBlocks = 0;
     timeLeftMs = TIME_LIMIT_MS;
     dropInterval = 800;
-    gameOver = false; paused = false; fx = null; chain = 0; popups = [];
+    gameOver = false; paused = false; fx = null; chain = 0; popups = []; sinceSpecial = 0;
     lastTime = null;
     updatePauseDisplay();
     next = null;
@@ -666,6 +691,25 @@
     c.fillRect(px+1, py+1, size-2, 4);
     c.fillStyle = 'rgba(0,0,0,0.2)';
     c.fillRect(px+1, py+size-5, size-2, 4);
+  }
+
+  // ひかる十字ブロックは、ゆっくり明るさが変わりながら光る
+  function drawGlowCell(c, x, y, size) {
+    const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 180);
+    const px = x * size, py = y * size;
+    c.save();
+    c.shadowColor = '#fde047';
+    c.shadowBlur = size * (0.5 + 0.7 * pulse);
+    c.fillStyle = pulse > 0.5 ? '#fff6a8' : '#fde047';
+    c.fillRect(px + 1, py + 1, size - 2, size - 2);
+    c.restore();
+    c.fillStyle = 'rgba(255,255,255,' + (0.35 + 0.4 * pulse) + ')';
+    c.fillRect(px + size * 0.3, py + size * 0.3, size * 0.4, size * 0.4);
+  }
+
+  function paintCell(x, y, type) {
+    if (type === SPECIAL) drawGlowCell(ctx, x, y, CELL);
+    else drawCell(ctx, x, y, CELL, COLORS[type]);
   }
 
   function draw() {
@@ -698,7 +742,7 @@
         if (fx && fx.phase === 'fall' && fx.moved && fx.moved[y][x]) {
           dy = -(1 - Math.min(1, fx.t / STEP_MS)); // 1段ぶん上から滑らかに落ちる
         }
-        drawCell(ctx, x, y + dy, CELL, COLORS[grid[y][x]]);
+        paintCell(x, y + dy, grid[y][x]);
       }
     }
     if (fx && fx.phase === 'burst') drawBurst();
@@ -715,7 +759,7 @@
       // current piece
       for (const c of current.cells) {
         const gx = current.x + c.x, gy = current.y + c.y;
-        if (gy >= 0) drawCell(ctx, gx, gy, CELL, COLORS[current.type]);
+        if (gy >= 0) paintCell(gx, gy, current.type);
       }
     }
     ctx.restore();
@@ -736,11 +780,12 @@
       ctx.font = 'bold ' + Math.round(CELL * 1.1) + 'px sans-serif';
       ctx.strokeText('+' + p.gain, x, y);
       ctx.fillText('+' + p.gain, x, y);
-      if (p.chain >= 2) {
-        ctx.font = 'bold ' + Math.round(CELL * 0.8) + 'px sans-serif';
-        ctx.fillStyle = '#f472b6';
-        ctx.strokeText(p.chain + 'れんさ！', x, y - CELL * 1.1);
-        ctx.fillText(p.chain + 'れんさ！', x, y - CELL * 1.1);
+      const label = p.label || (p.chain >= 2 ? p.chain + 'れんさ！' : '');
+      if (label) {
+        ctx.font = 'bold ' + Math.round(CELL * (p.label ? 0.7 : 0.8)) + 'px sans-serif';
+        ctx.fillStyle = p.label ? '#ffffff' : '#f472b6';
+        ctx.strokeText(label, x, y - CELL * 1.1);
+        ctx.fillText(label, x, y - CELL * 1.1);
       }
     }
     ctx.globalAlpha = 1;
@@ -824,7 +869,7 @@
         draw();
       } else {
         dropTimer += delta;
-        if (popups.length) draw(); // 得点の表示を動かす
+        if (popups.length || (current && current.type === SPECIAL) || gridHasSpecial()) draw(); // 得点の表示・ひかる動きを動かす
       }
       if (!fx && dropTimer > dropInterval) {
         dropTimer = 0;

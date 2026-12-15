@@ -16,9 +16,12 @@
     S: [[1,0],[2,0],[0,1],[1,1]],
     Z: [[0,0],[1,0],[1,1],[2,1]],
     J: [[0,0],[0,1],[1,1],[2,1]],
-    L: [[2,0],[0,1],[1,1],[2,1]]
+    L: [[2,0],[0,1],[1,1],[2,1]],
+    // ひかる特別ブロック（十字）。ふつうの7種にはふくめず、index.html 側が時々だけ出す。
+    X: [[1,0],[0,1],[1,1],[2,1],[1,2]]
   };
-  const TYPES = Object.keys(SHAPES);
+  const SPECIAL = 'X';
+  const TYPES = Object.keys(SHAPES).filter(t => t !== SPECIAL);
   const ROTATE_KICKS = [0, -1, 1, -2, 2];
 
   function normalize(cells) {
@@ -130,6 +133,7 @@
   return {
     SHAPES,
     TYPES,
+    SPECIAL,
     normalize,
     rotateCells,
     shapeCells,
